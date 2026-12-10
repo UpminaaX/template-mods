@@ -1,117 +1,97 @@
-{%- if comments -%}
-/**
- * Include the Geode headers.
- */
-{% endif -%}
 #include <Geode/Geode.hpp>
-{% if comments %}
-/**
- * Brings cocos2d and all Geode namespaces to the current scope.
- */
-{%- endif %}
+#include <Geode/modify/GJBaseGameLayer.hpp>
+#include <Geode/modify/UILayer.hpp>
+#include <Geode/modify/PlayLayer.hpp>
+#include <random>
+#include <vector>
+#include <string>
+
 using namespace geode::prelude;
-{% if comments %}
-/**
- * `$modify` lets you extend and modify GD's classes.
- * To hook a function in Geode, simply $modify the class
- * and write a new function definition with the signature of
- * the function you want to hook.
- *
- * Here we use the overloaded `$modify` macro to set our own class name,
- * so that we can use it for button callbacks.
- *
- * Notice the header being included, you *must* include the header for
- * the class you are modifying, or you will get a compile error.
- *
- * Another way you could do this is like this:
- *
- * struct MyMenuLayer : Modify<MyMenuLayer, MenuLayer> {};
- */
-{%- endif %}
-#include <Geode/modify/MenuLayer.hpp>
-class $modify(MyMenuLayer, MenuLayer) {
-{%- if comments %}
-	/**
-	 * Typically classes in GD are initialized using the `init` function, (though not always!),
-	 * so here we use it to add our own button to the bottom menu.
-	 *
-	 * Note that for all hooks, your signature has to *match exactly*,
-	 * `void init()` would not place a hook!
-	*/
-{%- endif %}
-	bool init() {
-{%- if comments %}
-		/**
-		 * We call the original init function so that the
-		 * original class is properly initialized.
-		 */
-{%- endif %}
-		if (!MenuLayer::init()) {
-			return false;
-		}
-{% if comments %}
-		/**
-		 * You can use methods from the `geode::log` namespace to log messages to the console,
-		 * being useful for debugging and such. See this page for more info about logging:
-		 * https://docs.geode-sdk.org/tutorials/logging
-		*/
-{%- endif %}
-		log::debug("Hello from my MenuLayer::init hook! This layer has {} children.", this->getChildrenCount());
-{% if comments %}
-		/**
-		 * See this page for more info about buttons
-		 * https://docs.geode-sdk.org/tutorials/buttons
-		*/
-{%- endif %}
-		auto myButton = CCMenuItemSpriteExtra::create(
-			CCSprite::createWithSpriteFrameName("GJ_likeBtn_001.png"),
-			this,
-{%- if comments %}
-			/**
-			 * Here we use the name we set earlier for our modify class.
-			*/
-{%- endif %}
-			menu_selector(MyMenuLayer::onMyButton)
-		);
-{% if comments %}
-		/**
-		 * Here we access the `bottom-menu` node by its ID, and add our button to it.
-		 * Node IDs are a Geode feature, see this page for more info about it:
-		 * https://docs.geode-sdk.org/tutorials/nodetree
-		*/
-{%- endif %}
-		auto menu = this->getChildByID("bottom-menu");
-		menu->addChild(myButton);
-{% if comments %}
-		/**
-		 * The `_spr` string literal operator just prefixes the string with
-		 * your mod id followed by a slash. This is good practice for setting your own node ids.
-		*/
-{%- endif %}
-		myButton->setID("my-button"_spr);
-{% if comments %}
-		/**
-		 * We update the layout of the menu to ensure that our button is properly placed.
-		 * This is yet another Geode feature, see this page for more info about it:
-		 * https://docs.geode-sdk.org/tutorials/layouts
-		*/
-{%- endif %}
-		menu->updateLayout();
-{% if comments %}
-		/**
-		 * We return `true` to indicate that the class was properly initialized.
-		 */
-{%- endif %}
-		return true;
-	}
-{% if comments %}
-	/**
-	 * This is the callback function for the button we created earlier.
-	 * The signature for button callbacks must always be the same,
-	 * return type `void` and taking a `CCObject*`.
-	*/
-{%- endif %}
-	void onMyButton(CCObject*) {
-		FLAlertLayer::create("Geode", "Hello from my custom mod!", "OK")->show();
-	}
+
+CCDrawNode* g_fakeTapNode = nullptr;
+
+const std::vector<std::string> PUSH_SOUNDS = {
+    "push1.ogg"
+};
+
+const std::vector<std::string> RELEASE_SOUNDS = {
+    "release1.ogg"
+};
+
+std::string getRandomSound(const std::vector<std::string>& list) {
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::uniform_int_distribution<size_t> dist(0, list.size() - 1);
+    return list[dist(gen)];
+}
+
+float getRandomPitch() {
+    static std::random_device rd;
+    static std::mt19937 gen(rd());
+    std::uniform_real_distribution<float> dist(0.96f, 1.04f);
+    return dist(gen);
+}
+
+class $modify(FakeTapUILayer, UILayer) {
+    bool init(GJBaseGameLayer* layer) {
+        if (!UILayer::init(layer)) return false;
+
+        g_fakeTapNode = CCDrawNode::create();
+        g_fakeTapNode->drawDot(CCPointZero, 18.0f, ccc4f(1.0f, 1.0f, 1.0f, 0.45f));
+        g_fakeTapNode->setVisible(false);
+
+        auto winSize = CCDirector::sharedDirector()->getWinSize();
+        g_fakeTapNode->setPosition({ winSize.width - 90.0f, 70.0f });
+
+        this->addChild(g_fakeTapNode, 999);
+        return true;
+    }
+};
+
+class $modify(CleanupPlayLayer, PlayLayer) {
+    void onQuit() {
+        g_fakeTapNode = nullptr;
+        PlayLayer::onQuit();
+    }
+};
+
+class $modify(CustomClickLayer, GJBaseGameLayer) {
+    void pushButton(int state, bool player1) {
+        GJBaseGameLayer::pushButton(state, player1);
+
+        if (g_fakeTapNode) {
+            static std::random_device rd;
+            static std::mt19937 gen(rd());
+            std::uniform_real_distribution<float> jitter(-4.0f, 4.0f);
+
+            auto winSize = CCDirector::sharedDirector()->getWinSize();
+            g_fakeTapNode->setPosition({
+                (winSize.width - 90.0f) + jitter(gen),
+                70.0f + jitter(gen)
+            });
+            g_fakeTapNode->setVisible(true);
+        }
+
+        if (!PUSH_SOUNDS.empty()) {
+            std::string file = (Mod::get()->getResourcesDir() / getRandomSound(PUSH_SOUNDS)).string();
+            FMODAudioEngine::sharedEngine()->playEffect(
+                file, 1.0f, 0.0f, 1.0f, getRandomPitch()
+            );
+        }
+    }
+
+    void releaseButton(int state, bool player1) {
+        GJBaseGameLayer::releaseButton(state, player1);
+
+        if (g_fakeTapNode) {
+            g_fakeTapNode->setVisible(false);
+        }
+
+        if (!RELEASE_SOUNDS.empty()) {
+            std::string file = (Mod::get()->getResourcesDir() / getRandomSound(RELEASE_SOUNDS)).string();
+            FMODAudioEngine::sharedEngine()->playEffect(
+                file, 1.0f, 0.0f, 0.85f, getRandomPitch()
+            );
+        }
+    }
 };
